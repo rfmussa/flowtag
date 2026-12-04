@@ -103,6 +103,15 @@ pub(crate) fn pool_load(context: &SocketContext) -> Result<(), Error> {
     context.send(pool_message(&context.db)?)
 }
 
+/// Resolve a path to its track for remote clients (Raycast); `track` is null
+/// when the path is not in the library. Replies only to the asking client.
+pub(crate) fn track_by_path(context: &SocketContext, path: &str) -> Result<(), Error> {
+    context.send(json!({
+        "action": "trackByPath",
+        "track": tracks::track_by_path(&context.db, path)?,
+    }))
+}
+
 pub(crate) fn tag_create(context: &SocketContext, name: &str, color: Option<&str>) -> Result<(), Error> {
     let (tag, _created) = tags::get_or_create_tag(&context.db, name, color)?;
     context.broadcast(json!({ "action": "tagCreated", "tag": tag }))

@@ -111,6 +111,57 @@ pub fn list_tracks(db: &Db) -> Result<Vec<DbTrack>, Error> {
         .collect())
 }
 
+/// One track resolved by its exact path, with its tag ids; None when unknown.
+/// Remote clients (Raycast) use this to turn a now-playing path into a track.
+pub fn track_by_path(db: &Db, path: &str) -> Result<Option<DbTrack>, Error> {
+    let conn = db.conn();
+    let mut stmt = conn.prepare(
+        "SELECT id, path, format, title, artist, duration_ms, missing, needs_flush, bpm, key, year, added_at, folder_id, done_at, done_commit,
+                EXISTS (SELECT 1 FROM staged s WHERE s.track_id = tracks.id),
+                COALESCE((SELECT s.skip FROM staged s WHERE s.track_id = tracks.id), 0),
+                rating
+         FROM tracks WHERE path = ?1",
+    )?;
+    let track = stmt
+        .query_map([path], |r| {
+            Ok(DbTrack {
+                id: r.get(0)?,
+                path: r.get(1)?,
+                format: r.get(2)?,
+                title: r.get(3)?,
+                artist: r.get(4)?,
+                duration_ms: r.get(5)?,
+                missing: r.get::<_, i64>(6)? != 0,
+                needs_flush: r.get::<_, i64>(7)? != 0,
+                bpm: r.get(8)?,
+                key: r.get(9)?,
+                year: r.get(10)?,
+                added_at: r.get(11)?,
+                folder_id: r.get(12)?,
+                done_at: r.get(13)?,
+                done_commit: r.get(14)?,
+                staged: r.get::<_, i64>(15)? != 0,
+                skip: r.get::<_, i64>(16)? != 0,
+                rating: r.get(17)?,
+                tag_ids: vec![],
+            })
+        })?
+        .next()
+        .transpose()?;
+    Ok(match track {
+        Some(mut t) => {
+            let mut stmt = conn.prepare(
+                "SELECT tag_id FROM track_tags WHERE track_id = ?1 ORDER BY position, tag_id",
+            )?;
+            t.tag_ids = stmt
+                .query_map([t.id], |r| r.get::<_, i64>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Some(t)
+        }
+        None => None,
+    })
+}
+
 /// (path -> (mtime, size)) for every track under a folder, for scan diffing
 pub fn track_stats_for_folder(db: &Db, folder_id: i64) -> Result<HashMap<String, (i64, i64)>, Error> {
     let conn = db.conn();
@@ -475,6 +526,25 @@ mod tests {
         assert_eq!(pending.len(), 1);
         assert!(!ids.contains(&pending[0]));
         assert_eq!(tracks_without_waveform(&db, 0).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn track_by_path_returns_track_with_its_tags() {
+        let (_dir, db) = test_db();
+        let path = "/música/01 Tëst & \"quotes\".mp3";
+        let id = insert_track(&db, path);
+        let (tag_ids, _) = crate::tags::add_tag_to_track(&db, id, "house").unwrap();
+        let track = track_by_path(&db, path).unwrap().expect("track should resolve");
+        assert_eq!(track.id, id);
+        assert_eq!(track.path, path);
+        assert_eq!(track.tag_ids, tag_ids);
+    }
+
+    #[test]
+    fn track_by_path_unknown_path_is_none() {
+        let (_dir, db) = test_db();
+        insert_track(&db, "/a.mp3");
+        assert!(track_by_path(&db, "/nope.mp3").unwrap().is_none());
     }
 
     #[test]

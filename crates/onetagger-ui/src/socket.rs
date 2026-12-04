@@ -155,6 +155,8 @@ enum Action {
     StageRevert { commit_id: i64 },
     #[serde(rename_all = "camelCase")]
     JournalGet { #[serde(default)] before_id: Option<i64> },
+    /// Resolve a library path to its track + tag ids (remote clients: Raycast)
+    TrackByPath { path: String },
     #[serde(rename_all = "camelCase")]
     TrackMetaGet { track_id: i64 },
     #[serde(rename_all = "camelCase")]
@@ -1022,6 +1024,7 @@ async fn handle_message(text: &str, context: &mut SocketContext) -> Result<(), E
         Action::TracksRemoveTag { track_ids, tag_id } => tagflow::tracks_remove_tag(context, &track_ids, tag_id)?,
         Action::TracksSetRating { track_ids, rating } => tagflow::tracks_set_rating(context, &track_ids, rating)?,
         Action::FlushHint { track_id } => tagflow::flush_hint(context, track_id)?,
+        Action::TrackByPath { path } => tagflow::track_by_path(context, &path)?,
         Action::TrackMetaGet { track_id } => tagflow::track_meta_get(context, track_id)?,
         Action::TrackMetaSet { track_id, meta } => tagflow::track_meta_set(context, track_id, &meta)?,
         Action::NowPlaying { now_playing } => {
@@ -1151,6 +1154,17 @@ mod tests {
         assert!(matches!(parse(r#"{"action":"journalGet","beforeId":7}"#), Action::JournalGet { before_id: Some(7) }));
         assert!(matches!(parse(r#"{"action":"journalGet","beforeId":null}"#), Action::JournalGet { before_id: None }));
         assert!(matches!(parse(r#"{"action":"journalGet"}"#), Action::JournalGet { before_id: None }));
+    }
+
+    /// Wire contract for remote clients (Raycast): camelCase `trackByPath`
+    /// with a plain `path` string, quotes and non-ASCII included
+    #[test]
+    fn track_by_path_action_deserializes() {
+        let parse = |s: &str| serde_json::from_str::<Action>(s).unwrap();
+        assert!(matches!(
+            parse(r#"{"action":"trackByPath","path":"/música/01 Tëst & \"quotes\".mp3"}"#),
+            Action::TrackByPath { path } if path == "/música/01 Tëst & \"quotes\".mp3"
+        ));
     }
 }
 
