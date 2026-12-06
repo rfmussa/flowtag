@@ -1,0 +1,67 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "flowtag",
+  "title": "FlowTag",
+  "description": "Tag whatever FlowTag is playing, without leaving your tracks.",
+  "icon": "icon.png",
+  "author": "rteez",
+  "categories": [
+    "Media"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "tag-current-track",
+      "title": "Tag Current Track",
+      "description": "Add or remove FlowTag tags on the track playing right now.",
+      "mode": "view"
+    },
+    {
+      "name": "quick-tag",
+      "title": "Quick Tag",
+      "description": "Tag the playing track in one shot: Quick Tag house, deep.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "tags",
+          "type": "text",
+          "placeholder": "house, deep",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "preferences": [
+    {
+      "name": "port",
+      "type": "textfield",
+      "required": false,
+      "title": "FlowTag server port",
+      "description": "Port of FlowTag's local websocket server.",
+      "default": "36913"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.88.0",
+    "@raycast/utils": "^1.18.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^20.14.0",
+    "@types/react": "^18.3.3",
+    "@types/ws": "^8.5.12",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "react": "^18.3.1",
+    "typescript": "^5.5.4",
+    "vitest": "^2.1.0"
+  },
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist",
+    "lint": "ray lint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  }
+}
