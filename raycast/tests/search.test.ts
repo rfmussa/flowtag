@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { createCandidate, filterPool, parseQuickTags, splitCandidates } from "../src/search";
+import { createCandidate, filterPool, parseQuickTags, parseRating, splitCandidates } from "../src/search";
 import { Tag } from "../src/protocol";
 
 const pool: Tag[] = [
@@ -77,6 +77,27 @@ describe("parseQuickTags", () => {
 
   test("empty text is no tags", () => {
     expect(parseQuickTags("   ")).toEqual([]);
+  });
+});
+
+describe("parseRating", () => {
+  test("#1 through #5 are ratings", () => {
+    expect(parseRating("#1")).toBe(1);
+    expect(parseRating("#5")).toBe(5);
+    expect(parseRating(" #4 ")).toBe(4);
+  });
+
+  test("#0 clears the rating", () => {
+    expect(parseRating("#0")).toBe(0);
+  });
+
+  test("everything else is not a rating", () => {
+    expect(parseRating("#6")).toBeNull();
+    expect(parseRating("#")).toBeNull();
+    expect(parseRating("3")).toBeNull();
+    expect(parseRating("#12")).toBeNull();
+    expect(parseRating("house")).toBeNull();
+    expect(parseRating("")).toBeNull();
   });
 });
 

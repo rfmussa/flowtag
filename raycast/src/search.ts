@@ -42,6 +42,12 @@ export function parseQuickTags(text: string): string[] {
     }, []);
 }
 
+/** "#1"–"#5" as a star rating, "#0" as clear (0); anything else null. */
+export function parseRating(text: string): number | null {
+  const match = text.trim().match(/^#([0-5])$/);
+  return match ? Number(match[1]) : null;
+}
+
 /** parseQuickTags, but only when it yields a real multi-add (two or more). */
 export function splitCandidates(query: string): string[] | null {
   const names = parseQuickTags(query);

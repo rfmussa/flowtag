@@ -16,7 +16,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FlowTagClient, Tag, Track, describeUnavailable } from "./protocol";
 import { formatDuration, ratingStars } from "./format";
 import { resolvePort } from "./config";
-import { createCandidate, filterPool, splitCandidates } from "./search";
+import { createCandidate, filterPool, parseRating, splitCandidates } from "./search";
 
 type Unavailable =
   | { kind: "invalid-port" }
@@ -158,22 +158,50 @@ export default function TagCurrentTrack() {
   const currentTags = tagIds
     .map((id) => pool.find((tag) => tag.id === id))
     .filter((tag): tag is Tag => tag !== undefined);
-  const candidate = state.status === "ready" ? createCandidate(searchText, pool) : null;
-  const multi = state.status === "ready" ? splitCandidates(searchText) : null;
+  const ratingCmd = state.status === "ready" ? parseRating(searchText) : null;
+  const candidate = state.status === "ready" && ratingCmd === null ? createCandidate(searchText, pool) : null;
+  const multi = state.status === "ready" && ratingCmd === null ? splitCandidates(searchText) : null;
   const typing = searchText.trim() !== "";
 
-  /** Keep Enter aimed at what's being typed: the track row stays pinned on
-   * top, so as the text changes, selection moves to the best suggestion. */
+  /** Keep Enter aimed at what's being typed: selection moves to the best
+   * suggestion as the text changes (a #n rating command wins outright). */
   function handleSearchChange(text: string) {
     setSearchText(text);
     if (text.trim() === "") {
       setSelectedId("tags");
       return;
     }
+    if (parseRating(text) !== null) {
+      setSelectedId("rate");
+      return;
+    }
     const top = filterPool(pool, text)[0];
     setSelectedId(
       top ? `tag-${top.id}` : splitCandidates(text) ? "multi-add" : createCandidate(text, pool) ? "create" : undefined,
     );
+  }
+
+  async function applyRating(value: number) {
+    if (state.status !== "ready" || port === null) return;
+    const rating = value === 0 ? null : value;
+    try {
+      const client = await FlowTagClient.connect(port);
+      let echoed: number | null;
+      try {
+        echoed = await client.setRating(state.track.id, rating);
+      } finally {
+        client.close();
+      }
+      setState({ ...state, track: { ...state.track, rating: echoed } });
+      setSearchText("");
+      setSelectedId("tags");
+      await showToast({
+        style: Toast.Style.Success,
+        title: echoed ? `Rated ${ratingStars(echoed)}` : "Rating cleared",
+      });
+    } catch (error) {
+      await showToast({ style: Toast.Style.Failure, title: "Rating failed", message: describeUnavailable(error) });
+    }
   }
 
   async function mutate(run: (client: FlowTagClient) => Promise<void>) {
@@ -339,7 +367,7 @@ export default function TagCurrentTrack() {
     <List
       isLoading={state.status === "loading"}
       navigationTitle={state.status === "ready" ? `${state.artist} — ${state.title}` : "Tag Current Track"}
-      searchBarPlaceholder="Type a tag, Enter adds — commas add several"
+      searchBarPlaceholder="Type a tag, Enter adds — commas add several, #1–#5 rates"
       filtering={false}
       searchText={searchText}
       onSearchTextChange={handleSearchChange}
@@ -366,7 +394,24 @@ export default function TagCurrentTrack() {
             actions={trackActions}
           />
         )}
-        {typing && shown.map(rowFor)}
+        {typing && ratingCmd !== null && (
+          <List.Item
+            key="rate"
+            id="rate"
+            icon={{ source: Icon.Star, tintColor: Color.Yellow }}
+            title={ratingCmd === 0 ? "Clear Rating" : `Rate ${ratingStars(ratingCmd)}`}
+            actions={
+              <ActionPanel>
+                <Action
+                  title={ratingCmd === 0 ? "Clear Rating" : "Set Rating"}
+                  icon={Icon.Star}
+                  onAction={() => applyRating(ratingCmd)}
+                />
+              </ActionPanel>
+            }
+          />
+        )}
+        {typing && ratingCmd === null && shown.map(rowFor)}
       </List.Section>
       {multi !== null && (
         <List.Item

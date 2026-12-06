@@ -158,6 +158,19 @@ export class FlowTagClient {
     return Boolean(track?.skip);
   }
 
+  /** Set the star rating (1–5) or clear it (null); echoes the new value. */
+  async setRating(trackId: number, rating: number | null): Promise<number | null> {
+    this.send({ action: "tracksSetRating", trackIds: [trackId], rating });
+    const echo = await this.waitFor(
+      (msg) =>
+        msg.action === "tracksRatingChanged" &&
+        Array.isArray(msg.trackIds) &&
+        (msg.trackIds as number[]).includes(trackId),
+      DEFAULT_TIMEOUT_MS,
+    );
+    return (echo.rating as number | null) ?? null;
+  }
+
   /** Apply a diff to one track, one operation at a time, awaiting each echo. */
   async applyChanges(trackId: number, changes: TagChanges, options?: { timeoutMs?: number }): Promise<void> {
     for (const name of changes.add) {

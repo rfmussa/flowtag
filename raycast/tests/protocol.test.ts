@@ -145,6 +145,38 @@ describe("loadContext", () => {
   });
 });
 
+describe("setRating", () => {
+  test("sends tracksSetRating and returns the echoed rating", async () => {
+    server = await startMockServer({
+      replies: {
+        tracksSetRating: () => [{ action: "tracksRatingChanged", trackIds: [7], rating: 4 }],
+      },
+    });
+    const client = await openClient();
+    const rating = await client.setRating(7, 4);
+    client.close();
+
+    expect(rating).toBe(4);
+    const sent = server.received.find((m) => m.action === "tracksSetRating");
+    expect(sent?.trackIds).toEqual([7]);
+    expect(sent?.rating).toBe(4);
+  });
+
+  test("null clears and echoes null", async () => {
+    server = await startMockServer({
+      replies: {
+        tracksSetRating: () => [{ action: "tracksRatingChanged", trackIds: [7], rating: null }],
+      },
+    });
+    const client = await openClient();
+    const rating = await client.setRating(7, null);
+    client.close();
+
+    expect(rating).toBeNull();
+    expect(server.received.find((m) => m.action === "tracksSetRating")?.rating).toBeNull();
+  });
+});
+
 describe("toggleSkip", () => {
   test("sends stageSkip, waits for stageState, returns the fresh skip flag", async () => {
     server = await startMockServer({
